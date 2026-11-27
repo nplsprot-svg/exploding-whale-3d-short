@@ -58,7 +58,7 @@ const Inner: React.FC<{ id: number }> = ({ id }) => {
     }),
     [camera, scene]
   );
-  useEffect(() => () => fx.ink.dispose(), [fx]);
+  useEffect(() => { const d = typeof fx.ink.dispose === 'function' ? fx.ink.dispose.bind(fx.ink) : null; return () => { d?.(); }; }, [fx]);
   const post = useMemo(() => {
     const els: React.ReactElement[] = [];
     if (on.ink) els.push(<primitive key="ink" object={fx.ink} dispose={null} />);
