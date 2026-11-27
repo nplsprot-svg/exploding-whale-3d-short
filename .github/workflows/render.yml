@@ -1,0 +1,99 @@
+name: Render Cartoon 3D Short
+
+on:
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: "Render scale (1.0 = 1080x1920, 1.3333 = 1440x2560 2K)"
+        required: false
+        default: "1.0"
+      gl_backend:
+        description: "WebGL backend (angle or swiftshader)"
+        required: false
+        default: "swiftshader"
+
+jobs:
+  render:
+    name: Render chunk ${{ matrix.chunk }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install system libs for Chromium
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Render chunk ${{ matrix.chunk }} (of 16)
+        run: |
+          TOTAL=2865
+          CHUNKS=16
+          CHUNK=${{ matrix.chunk }}
+          START=$(( CHUNK * TOTAL / CHUNKS ))
+          END=$(( (CHUNK + 1) * TOTAL / CHUNKS - 1 ))
+          if [ "$CHUNK" -eq $((CHUNKS - 1)) ]; then
+            END=$((TOTAL - 1))
+          fi
+          echo "Rendering frames ${START}-${END}"
+          mkdir -p out
+          npx remotion render src/index.ts WhaleShort "out/chunk-${CHUNK}.mp4" \
+            --frames="${START}-${END}" \
+            --scale="${{ inputs.scale || '1.0' }}" \
+            --gl="${{ inputs.gl_backend || 'swiftshader' }}" \
+            --concurrency=4 \
+            --codec=h264 \
+            --crf=16 \
+            --muted
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk }}
+          path: out/chunk-${{ matrix.chunk }}.mp4
+          retention-days: 3
+
+  merge:
+    name: Merge Chunks & Mux Audio
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all video chunks
+        uses: actions/download-artifact@v4
+        with:
+          path: chunks
+          pattern: chunk-*
+          merge-multiple: true
+
+      - name: Concatenate video & mux audio/mix.wav
+        run: |
+          mkdir -p out
+          rm -f out/parts.txt
+          for i in $(seq 0 15); do
+            echo "file '../chunks/chunk-${i}.mp4'" >> out/parts.txt
+          done
+          ffmpeg -y -f concat -safe 0 -i out/parts.txt -c copy out/video_only.mp4
+          ffmpeg -y -i out/video_only.mp4 -i audio/mix.wav \
+            -map 0:v:0 -map 1:a:0 \
+            -c:v copy -c:a aac -b:a 192k -shortest \
+            out/exploding-whale-oregon-1970-final.mp4
+          ls -lh out/exploding-whale-oregon-1970-final.mp4
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exploding-whale-oregon-1970-final
+          path: out/exploding-whale-oregon-1970-final.mp4
+          retention-days: 14
