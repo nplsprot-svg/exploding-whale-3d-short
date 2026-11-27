@@ -67,7 +67,7 @@ const Inner: React.FC<{ id: number }> = ({ id }) => {
     if (on.bloom) els.push(<primitive key="bloom" object={fx.bloom} dispose={null} />);
     els.push(<primitive key="tone" object={fx.tone} dispose={null} />);
     if (on.grade) els.push(<primitive key="grade" object={fx.grade} dispose={null} />);
-    return <EffectComposer multisampling={0}>{els}</EffectComposer>;
+    return <EffectComposer multisampling={4}>{els}</EffectComposer>;
   }, [fx, on]);
   const cam = camera as THREE.PerspectiveCamera;
   target.copy(world.update(id, f, cam, scene));
