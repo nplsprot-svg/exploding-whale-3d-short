@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - uses: actions/checkout@v4
 
@@ -37,10 +37,10 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
-      - name: Render chunk ${{ matrix.chunk }} (of 16)
+      - name: Render chunk ${{ matrix.chunk }} (of 20)
         run: |
           TOTAL=2865
-          CHUNKS=16
+          CHUNKS=20
           CHUNK=${{ matrix.chunk }}
           START=$(( CHUNK * TOTAL / CHUNKS ))
           END=$(( (CHUNK + 1) * TOTAL / CHUNKS - 1 ))
@@ -58,6 +58,12 @@ jobs:
             --codec=h264 \
             --crf=16 \
             --muted
+          SIZE=$(stat -c%s "out/chunk-${CHUNK}.mp4")
+          echo "Chunk ${CHUNK} size: ${SIZE} bytes"
+          if [ "$SIZE" -lt 100000 ]; then
+            echo "ERROR: Chunk ${CHUNK} is unexpectedly tiny (${SIZE} bytes) — likely blank WebGL output!"
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -72,6 +78,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
       - name: Download all video chunks
         uses: actions/download-artifact@v4
         with:
@@ -83,7 +94,7 @@ jobs:
         run: |
           mkdir -p out
           rm -f out/parts.txt
-          for i in $(seq 0 15); do
+          for i in $(seq 0 19); do
             echo "file '../chunks/chunk-${i}.mp4'" >> out/parts.txt
           done
           ffmpeg -y -f concat -safe 0 -i out/parts.txt -c copy out/video_only.mp4
